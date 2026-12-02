@@ -14,7 +14,6 @@
 
     <aside class="sidebar">
         <div class="sidebar-brand">
-            <h2>SecurePortal</h2>
             <p>University Portal</p>
         </div>
 
@@ -29,7 +28,7 @@
         </nav>
 
         <div class="sidebar-bottom">
-            <p>SecurePortal</p>
+            <p>UniveristyPortal</p>
             <small>University Management System</small>
         </div>
     </aside>
@@ -115,7 +114,7 @@
                                 <select name="status" id="status-{{ item.id }}">
                                     {% for status in statuses %}
                                         <option value="{{ status }}"
-                                            {% if status == item.status %}selected{% endif %}>
+                                            {% if status =item.status %}selected{% endif %}>
                                             {{ status }}
                                         </option>
                                     {% endfor %}

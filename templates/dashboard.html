@@ -10,7 +10,7 @@
 
 <body class="sp-home">
 
-    <!-- Sidebar -->
+
     <aside class="sp-sidebar">
 
         <a href="{{ url_for('home') }}" class="sp-brand">
@@ -69,7 +69,7 @@
 </nav>
 
 
-        <!-- Logout -->
+    
         <div class="sp-sidebar-bottom">
 
             <form method="POST" action="{{ url_for('logout') }}">
@@ -85,10 +85,10 @@
     </aside>
 
 
-    <!-- Main Content -->
+
     <main class="sp-main">
 
-        <!-- Dashboard Welcome -->
+
         <section class="sp-dashboard-welcome">
 
             <div>
@@ -98,25 +98,19 @@
                     Welcome back, {{ current_user.username }}!
                 </h1>
 
-                <p>
-                    Welcome to your dashboard. Here you can access your
-                    university records, manage requests and view your
-                    account information.
-                </p>
             </div>
 
 
         </section>
 
 
-        <!-- Quick Access -->
+      
         <section class="sp-section">
 
             <div class="sp-section-heading">
                 <div>
                     <span class="sp-eyebrow">QUICK ACCESS</span>
-                    <h2>Your university services</h2>
-                    <p>Choose a service to get started.</p>
+            
                 </div>
             </div>
 
@@ -126,7 +120,7 @@
 
     {% if current_user.role == 'admin' %}
 
-        <!-- Student Records -->
+       
         <article class="sp-feature-card">
             <div class="sp-feature-icon pink">▤</div>
             <h3>Student Records</h3>
@@ -136,7 +130,6 @@
             </a>
         </article>
 
-        <!-- Administration -->
         <article class="sp-feature-card">
             <div class="sp-feature-icon purple">♙</div>
             <h3>Administration</h3>
@@ -146,7 +139,7 @@
             </a>
         </article>
 
-        <!-- Support Requests -->
+      
         <article class="sp-feature-card">
             <div class="sp-feature-icon rose">✉</div>
             <h3>Support Requests</h3>
@@ -156,7 +149,7 @@
             </a>
         </article>
 
-        <!-- Audit Logs -->
+     
         <article class="sp-feature-card">
             <div class="sp-feature-icon pink">▤</div>
             <h3>Audit Logs</h3>
@@ -168,7 +161,7 @@
 
     {% else %}
 
-        <!-- My Records -->
+     
         <article class="sp-feature-card">
             <div class="sp-feature-icon pink">▤</div>
             <h3>My Records</h3>
@@ -178,7 +171,7 @@
             </a>
         </article>
 
-        <!-- Submit Request -->
+      
         <article class="sp-feature-card">
             <div class="sp-feature-icon purple">＋</div>
             <h3>Submit a Request</h3>
@@ -188,7 +181,7 @@
             </a>
         </article>
 
-        <!-- My Requests -->
+      
         <article class="sp-feature-card">
             <div class="sp-feature-icon rose">▧</div>
             <h3>My Requests</h3>
@@ -206,52 +199,6 @@
         </section>
 
 
-        <!-- Account Information -->
-        <section class="sp-account-section">
-
-            <div class="sp-section-heading">
-                <div>
-                    <span class="sp-eyebrow">ACCOUNT INFORMATION</span>
-                    <h2>Your account details</h2>
-                </div>
-            </div>
-
-            <div class="sp-account-card">
-
-                <div class="sp-account-header">
-                    <div class="sp-account-avatar">
-                        {{ current_user.username[0]|upper }}
-                    </div>
-
-                    <div>
-                        <h3>{{ current_user.username }}</h3>
-                        <p>University Portal Account</p>
-                    </div>
-                </div>
-
-                <div class="sp-account-details">
-
-                    <div class="sp-account-detail">
-                        <span>Username</span>
-                        <strong>{{ current_user.username }}</strong>
-                    </div>
-
-                    <div class="sp-account-detail">
-                        <span>Email Address</span>
-                        <strong>{{ current_user.email }}</strong>
-                    </div>
-
-                    <div class="sp-account-detail">
-                        <span>Account Type</span>
-                        <strong>{{ current_user.role|capitalize }}</strong>
-                    </div>
-
-
-                </div>
-
-            </div>
-
-        </section>
 
 
     </main>

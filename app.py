@@ -1,6 +1,11 @@
 
 import os
+import io
+import base64
+import pyotp
+import qrcode
 from functools import wraps
+from datetime import datetime, timedelta
 
 from flask import (
     Flask,
@@ -9,7 +14,8 @@ from flask import (
     redirect,
     url_for,
     flash,
-    abort
+    abort,
+    session
 )
 
 from flask_sqlalchemy import SQLAlchemy
@@ -92,35 +98,27 @@ class User(UserMixin, db.Model):
         nullable=False
     )
 
+    # Two-Factor Authentication
+    totp_secret = db.Column(
+        db.String(32),
+        nullable=True
+    )
 
-class Record(db.Model):
-
-    id = db.Column(db.Integer, primary_key=True)
-
-    title = db.Column(
-        db.String(120),
+    totp_enabled = db.Column(
+        db.Boolean,
+        default=False,
         nullable=False
     )
 
-    description = db.Column(
-        db.Text,
-        nullable=False
-    )
-
-    owner_id = db.Column(
+    totp_failed_attempts = db.Column(
         db.Integer,
-        db.ForeignKey("user.id"),
+        default=0,
         nullable=False
     )
 
-    created_at = db.Column(
+    totp_locked_until = db.Column(
         db.DateTime,
-        server_default=db.func.current_timestamp()
-    )
-
-    owner = db.relationship(
-        "User",
-        backref="records"
+        nullable=True
     )
 
 
@@ -150,7 +148,35 @@ class AuditLog(db.Model):
     )
 
     user = db.relationship("User")
+class Record(db.Model):
 
+    id = db.Column(
+        db.Integer,
+        primary_key=True
+    )
+
+    title = db.Column(
+        db.String(120),
+        nullable=False
+    )
+
+    description = db.Column(
+        db.Text,
+        nullable=False
+    )
+
+    owner_id = db.Column(
+        db.Integer,
+        db.ForeignKey("user.id"),
+        nullable=False
+    )
+
+    created_at = db.Column(
+        db.DateTime,
+        server_default=db.func.current_timestamp()
+    )
+
+    owner = db.relationship("User")
 
 # --------------------------------------------------
 # 3. USER SESSION MANAGEMENT
@@ -307,27 +333,23 @@ def register():
 # 8. USER LOGIN
 # --------------------------------------------------
 
+
 @app.route("/login", methods=["GET", "POST"])
 def login():
-
     if current_user.is_authenticated:
         return redirect(url_for("dashboard"))
 
     if request.method == "POST":
-
-        email = request.form.get(
-            "email", ""
-        ).strip().lower()
-
-        password = request.form.get(
-            "password", ""
-        )
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
 
         user = User.query.filter_by(email=email).first()
 
-        if user and check_password_hash(
-            user.password, password
-        ):
+        if user and check_password_hash(user.password, password):
+
+            if user.totp_enabled:
+                session["pending_2fa_user_id"] = user.id
+                return redirect(url_for("verify_2fa"))
 
             login_user(user)
 
@@ -341,6 +363,81 @@ def login():
         flash("Invalid email or password.", "error")
 
     return render_template("login.html")
+
+
+
+@app.route("/verify-2fa", methods=["GET", "POST"])
+def verify_2fa():
+    user_id = session.get("pending_2fa_user_id")
+
+    if not user_id:
+        flash("Please log in first.", "error")
+        return redirect(url_for("login"))
+
+    user = db.session.get(User, user_id)
+
+    if not user or not user.totp_enabled or not user.totp_secret:
+        session.pop("pending_2fa_user_id", None)
+        flash("Two-factor verification could not be completed. Please log in again.", "error")
+        return redirect(url_for("login"))
+
+    now = datetime.utcnow()
+
+    # Check whether the account is temporarily locked
+    if user.totp_locked_until and user.totp_locked_until > now:
+        session.pop("pending_2fa_user_id", None)
+        flash("Too many incorrect attempts. Please try again in 15 minutes.", "error")
+        return redirect(url_for("login"))
+
+    # Reset an expired lockout
+    if user.totp_locked_until and user.totp_locked_until <= now:
+        user.totp_failed_attempts = 0
+        user.totp_locked_until = None
+        db.session.commit()
+
+    if request.method == "POST":
+        code = request.form.get("code", "").strip()
+
+        if pyotp.TOTP(user.totp_secret).verify(code, valid_window=1):
+            user.totp_failed_attempts = 0
+            user.totp_locked_until = None
+            db.session.commit()
+
+            session.pop("pending_2fa_user_id", None)
+            login_user(user)
+
+            log_action(
+                "Two-factor login successful",
+                f"Successful 2FA login: {user.username}"
+            )
+
+            return redirect(url_for("dashboard"))
+
+        # Record an incorrect authentication code
+        user.totp_failed_attempts += 1
+
+        if user.totp_failed_attempts >= 5:
+            user.totp_locked_until = now + timedelta(minutes=15)
+            db.session.commit()
+
+            session.pop("pending_2fa_user_id", None)
+
+            flash(
+                "Too many incorrect attempts. Your account is temporarily locked for 15 minutes.",
+                "error"
+            )
+            return redirect(url_for("login"))
+
+        remaining = 5 - user.totp_failed_attempts
+        db.session.commit()
+
+        flash(
+            f"Invalid authentication code. You have {remaining} attempts remaining.",
+            "error"
+        )
+
+    return render_template("verify_2fa.html")
+
 
 
 # --------------------------------------------------
@@ -373,7 +470,54 @@ def logout():
 
     return redirect(url_for("home"))
 
+@app.route("/setup-2fa", methods=["GET", "POST"])
+@login_required
+def setup_2fa():
+    if current_user.totp_enabled:
+        flash("Two-factor authentication is already enabled.", "info")
+        return redirect(url_for("dashboard"))
 
+    if request.method == "GET":
+        secret = pyotp.random_base32()
+        session["2fa_setup_secret"] = secret
+
+        totp = pyotp.TOTP(secret)
+        provisioning_uri = totp.provisioning_uri(
+            name=current_user.email,
+            issuer_name="SecurePortal"
+        )
+
+        qr = qrcode.make(provisioning_uri)
+        buffer = io.BytesIO()
+        qr.save(buffer, format="PNG")
+
+        qr_code = base64.b64encode(buffer.getvalue()).decode("utf-8")
+
+        return render_template(
+            "setup_2fa.html",
+            qr_code=qr_code
+        )
+
+    secret = session.get("2fa_setup_secret")
+    code = request.form.get("code", "").strip()
+
+    if not secret:
+        flash("Please restart the two-factor setup process.", "error")
+        return redirect(url_for("setup_2fa"))
+
+    if pyotp.TOTP(secret).verify(code, valid_window=1):
+        current_user.totp_secret = secret
+        current_user.totp_enabled = True
+        db.session.commit()
+
+        session.pop("2fa_setup_secret", None)
+
+        log_action("Two-factor authentication enabled")
+        flash("Two-factor authentication enabled successfully.", "success")
+        return redirect(url_for("dashboard"))
+
+    flash("Invalid authentication code. Please try again.", "error")
+    return redirect(url_for("setup_2fa"))
 # --------------------------------------------------
 # 11. VIEW RECORDS
 # --------------------------------------------------

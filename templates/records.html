@@ -10,7 +10,7 @@
 
 <body class="sp-home">
 
-    <!-- Sidebar Navigation -->
+   
     <aside class="sp-sidebar">
 
         <a href="{{ url_for('home') }}" class="sp-brand">
@@ -55,7 +55,7 @@
 
         </nav>
 
-        <!-- Logout -->
+
         <div class="sp-sidebar-bottom">
 
             <form method="POST" action="{{ url_for('logout') }}">
@@ -71,10 +71,10 @@
     </aside>
 
 
-    <!-- Main Content -->
+
     <main class="sp-main">
 
-        <!-- Page Heading -->
+  
         <section class="sp-records-welcome">
 
             <span class="sp-eyebrow">UNIVERSITY INFORMATION</span>
@@ -96,7 +96,6 @@
         </section>
 
 
-        <!-- Flash Messages -->
         {% with messages = get_flashed_messages(with_categories=true) %}
 
             {% for category, message in messages %}
@@ -110,7 +109,7 @@
         {% endwith %}
 
 
-        <!-- Records Section -->
+
         <section class="sp-section">
 
             <div class="sp-section-heading">
@@ -128,7 +127,7 @@
             </div>
 
 
-            <!-- Record Cards -->
+    
             <div class="sp-record-grid">
 
                 {% for record in records %}
@@ -198,7 +197,6 @@
 
                 {% else %}
 
-                    <!-- Empty Records Message -->
                     <div class="sp-records-empty">
 
                         <div class="sp-empty-icon">▤</div>

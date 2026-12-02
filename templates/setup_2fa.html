@@ -1,0 +1,49 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Set Up Two-Factor Authentication | SecurePortal</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+    <main class="auth-container">
+        <h1>Set Up Two-Factor Authentication</h1>
+
+        <p>Scan this QR code using Google Authenticator, Microsoft Authenticator, or another compatible app.</p>
+
+        <div style="text-align: center; margin: 25px 0;">
+            <img
+                src="data:image/png;base64,{{ qr_code }}"
+                alt="Authenticator setup QR code"
+                style="width: 220px; height: 220px;"
+            >
+        </div>
+
+        <p>Enter the six-digit code displayed in your authenticator app to finish setup.</p>
+
+        <form method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <label for="code">Authentication code</label>
+            <input
+                type="text"
+                id="code"
+                name="code"
+                inputmode="numeric"
+                pattern="[0-9]{6}"
+                maxlength="6"
+                placeholder="Enter 6-digit code"
+                required
+            >
+
+            <button type="submit">Verify and Enable 2FA</button>
+        </form>
+
+        <p><a href="{{ url_for('dashboard') }}">Back to dashboard</a></p>
+    </main>
+
+</body>
+</html>
