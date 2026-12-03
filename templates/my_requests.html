@@ -10,7 +10,6 @@
 
 <body class="sp-home">
 
-    <!-- Sidebar -->
     <aside class="sp-sidebar">
 
         <div class="sp-brand">
@@ -40,7 +39,7 @@
             </a>
 
             {% if current_user.role == 'admin' %}
-                <a href="{{ uurl_for('admin_dashboard') }}" class="sp-nav-link">
+                <a href="{{ url_for('admin_dashboard') }}" class="sp-nav-link">
                     Administration
                 </a>
             {% endif %}
@@ -58,7 +57,7 @@
 
     </aside>
 
-    <!-- Main Content -->
+
     <main class="sp-main">
 
         <section class="sp-requests-welcome">
@@ -75,7 +74,7 @@
         
         </section>
 
-        <!-- Requests List -->
+
         <section class="sp-requests-section">
 
             <div class="sp-requests-heading">
@@ -122,12 +121,30 @@
                                 </span>
                             </div>
 
-                            <a
-                                href="{{ url_for('view_request', request_id=item.id) }}"
-                                class="sp-request-view-button"
-                            >
-                                View Request
-                            </a>
+                           
+<div class="sp-request-actions">
+
+    <a
+        href="{{ url_for('view_request', request_id=item.id) }}"
+        class="sp-request-view-button"
+    >
+        View Request
+    </a>
+
+    <form
+        method="POST"
+        action="{{ url_for('delete_request', request_id=item.id) }}"
+        onsubmit="return confirm('Are you sure you want to delete this request?');"
+    >
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <button type="submit" class="btn-delete">
+            Delete Request
+        </button>
+    </form>
+
+</div>
+
 
                         </div>
 

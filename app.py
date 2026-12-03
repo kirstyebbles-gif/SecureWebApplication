@@ -4,8 +4,12 @@ import io
 import base64
 import pyotp
 import qrcode
+import re
 from functools import wraps
 from datetime import datetime, timedelta
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
+from sqlalchemy import event
 
 from flask import (
     Flask,
@@ -58,7 +62,28 @@ app.config["SESSION_COOKIE_SECURE"] = os.environ.get(
     "COOKIE_SECURE", "False"
 ).lower() == "true"
 
+
 db = SQLAlchemy(app)
+
+def enable_sqlite_foreign_keys(connection, connection_record):
+
+    cursor = connection.cursor()
+    cursor.execute("PRAGMA foreign_keys=ON")
+    cursor.close()
+
+
+with app.app_context():
+    event.listen(
+        db.engine,
+        "connect",
+        enable_sqlite_foreign_keys
+    )
+
+
+from sqlalchemy import event
+
+
+
 
 login_manager = LoginManager(app)
 login_manager.login_view = "login"
@@ -66,6 +91,34 @@ login_manager.login_message = "Please log in to access this page."
 
 csrf = CSRFProtect(app)
 
+# Rate limiting protection
+limiter = Limiter(
+    get_remote_address,
+    app=app,
+    default_limits=[]
+)
+# HTTP Security Headers
+@app.after_request
+def add_security_headers(response):
+
+    response.headers["X-Content-Type-Options"] = "nosniff"
+
+    response.headers["X-Frame-Options"] = "SAMEORIGIN"
+
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+
+    response.headers["Permissions-Policy"] = (
+        "camera=(), microphone=(), geolocation=()"
+    )
+
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; "
+        "object-src 'none'; "
+        "base-uri 'self'; "
+        "frame-ancestors 'self'"
+    )
+
+    return response
 
 # --------------------------------------------------
 # 2. DATABASE MODELS
@@ -209,8 +262,39 @@ def log_action(action, details=""):
     db.session.add(audit_entry)
     db.session.commit()
 
+# --------------------------------------------------
+# PASSWORD SECURITY VALIDATION
+# --------------------------------------------------
 
+def validate_password(password, username="", email=""):
 
+    if len(password) < 12:
+        return "Password must contain at least 12 characters."
+
+    if not any(char.isupper() for char in password):
+        return "Password must contain at least one uppercase letter."
+
+    if not any(char.islower() for char in password):
+        return "Password must contain at least one lowercase letter."
+
+    if not any(char.isdigit() for char in password):
+        return "Password must contain at least one number."
+
+    if not any(not char.isalnum() and not char.isspace() for char in password):
+        return "Password must contain at least one special character."
+
+    if any(char.isspace() for char in password):
+        return "Password must not contain spaces."
+
+    if username and username.lower() in password.lower():
+        return "Password must not contain your username."
+
+    email_name = email.split("@")[0].lower()
+
+    if email_name and email_name in password.lower():
+        return "Password must not contain your email username."
+
+    return None
 # --------------------------------------------------
 # 5. ADMIN ACCESS DECORATOR
 # --------------------------------------------------
@@ -256,7 +340,9 @@ def home():
 # 7. USER REGISTRATION
 # --------------------------------------------------
 
+
 @app.route("/register", methods=["GET", "POST"])
+@limiter.limit("3 per hour")
 def register():
 
     if current_user.is_authenticated:
@@ -264,30 +350,22 @@ def register():
 
     if request.method == "POST":
 
-        username = request.form.get(
-            "username", ""
-        ).strip()
-
-        email = request.form.get(
-            "email", ""
-        ).strip().lower()
-
-        password = request.form.get(
-            "password", ""
-        )
+        username = request.form.get("username", "").strip()
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
 
         if not username or not email or not password:
-
             flash("Please complete all fields.", "error")
             return redirect(url_for("register"))
 
-        if len(password) < 12:
+        password_error = validate_password(
+            password,
+            username,
+            email
+        )
 
-            flash(
-                "Your password must be at least 12 characters.",
-                "error"
-            )
-
+        if password_error:
+            flash(password_error, "error")
             return redirect(url_for("register"))
 
         existing_user = User.query.filter(
@@ -296,12 +374,10 @@ def register():
         ).first()
 
         if existing_user:
-
             flash(
                 "Username or email is already registered.",
                 "error"
             )
-
             return redirect(url_for("register"))
 
         new_user = User(
@@ -329,12 +405,15 @@ def register():
     return render_template("register.html")
 
 
+
+
 # --------------------------------------------------
 # 8. USER LOGIN
 # --------------------------------------------------
 
 
 @app.route("/login", methods=["GET", "POST"])
+@limiter.limit("5 per minute")
 def login():
     if current_user.is_authenticated:
         return redirect(url_for("dashboard"))
@@ -352,6 +431,7 @@ def login():
                 return redirect(url_for("verify_2fa"))
 
             login_user(user)
+            
 
             log_action(
                 "User login",
@@ -367,6 +447,7 @@ def login():
 
 
 @app.route("/verify-2fa", methods=["GET", "POST"])
+@limiter.limit("5 per minute")
 def verify_2fa():
     user_id = session.get("pending_2fa_user_id")
 
@@ -405,6 +486,7 @@ def verify_2fa():
 
             session.pop("pending_2fa_user_id", None)
             login_user(user)
+       
 
             log_action(
                 "Two-factor login successful",
@@ -556,32 +638,31 @@ def add_record():
 
     if request.method == "POST":
 
-        title = request.form.get(
-            "title", ""
-        ).strip()
+        title = request.form.get("title", "").strip()
+        description = request.form.get("description", "").strip()
 
-        description = request.form.get(
-            "description", ""
-        ).strip()
-
+        # Check required fields
         if not title or not description:
-
-            flash(
-                "Please complete all fields.",
-                "error"
-            )
-
+            flash("Please complete all fields.", "error")
             return redirect(url_for("add_record"))
 
+        # Validate title length
         if len(title) > 120:
-
             flash(
                 "The record title must be 120 characters or fewer.",
                 "error"
             )
-
             return redirect(url_for("add_record"))
 
+        # Validate description length
+        if len(description) > 5000:
+            flash(
+                "The record description must be 5000 characters or fewer.",
+                "error"
+            )
+            return redirect(url_for("add_record"))
+
+        # Create database record
         new_record = Record(
             title=title,
             description=description,
@@ -591,6 +672,7 @@ def add_record():
         db.session.add(new_record)
         db.session.commit()
 
+        # Record security audit event
         log_action(
             "Record created",
             f"Record ID: {new_record.id}"
@@ -604,6 +686,7 @@ def add_record():
 
 
 
+
 # --------------------------------------------------
 # SUPPORT REQUEST SUBMISSION
 # --------------------------------------------------
@@ -614,22 +697,34 @@ def submit_request():
 
     if request.method == "POST":
 
-        category = request.form.get("category", "")
+        category = request.form.get("category", "").strip()
         title = request.form.get("title", "").strip()
         description = request.form.get("description", "").strip()
 
+        # Validate category
         if category not in REQUEST_CATEGORIES:
             flash("Please select a valid request category.", "error")
             return redirect(url_for("submit_request"))
 
+        # Check required fields
         if not title or not description:
             flash("Please complete all fields.", "error")
             return redirect(url_for("submit_request"))
 
+        # Validate title length
         if len(title) > 120:
             flash("Your title must be 120 characters or fewer.", "error")
             return redirect(url_for("submit_request"))
 
+        # Validate description length
+        if len(description) > 5000:
+            flash(
+                "Your description must be 5000 characters or fewer.",
+                "error"
+            )
+            return redirect(url_for("submit_request"))
+
+        # Create support request
         new_request = SupportRequest(
             category=category,
             title=title,
@@ -640,6 +735,7 @@ def submit_request():
         db.session.add(new_request)
         db.session.commit()
 
+        # Record audit event
         log_action(
             "Support request submitted",
             f"Request ID: {new_request.id}; Category: {category}"
@@ -653,6 +749,7 @@ def submit_request():
         "submit_request.html",
         categories=REQUEST_CATEGORIES
     )
+
 
 
 # --------------------------------------------------
@@ -674,6 +771,27 @@ def my_requests():
         requests=user_requests
     )
 
+
+@app.route("/requests/delete/<int:request_id>", methods=["POST"])
+@login_required
+def delete_request(request_id):
+
+    submitted_request = SupportRequest.query.filter_by(
+        id=request_id,
+        user_id=current_user.id
+    ).first_or_404()
+
+    db.session.delete(submitted_request)
+    db.session.commit()
+
+    log_action(
+        "Support request deleted",
+        f"Request ID: {request_id}"
+    )
+
+    flash("Your support request has been deleted.", "success")
+
+    return redirect(url_for("my_requests"))
 
 # --------------------------------------------------
 # VIEW AN INDIVIDUAL SUPPORT REQUEST
@@ -1047,8 +1165,7 @@ with app.app_context():
 # --------------------------------------------------
 
 if __name__ == "__main__":
-
-    app.run(debug=True)
+    app.run(debug=False)
 
 
     

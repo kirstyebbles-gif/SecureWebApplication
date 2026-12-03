@@ -2578,3 +2578,25 @@ body.auth-page .auth-submit {
     color: white !important;
 }
 
+
+.sp-request-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.btn-delete {
+    background: #ffe4ec;
+    color: #d6336c;
+    border: 1px solid #f5a6bf;
+    padding: 10px 18px;
+    border-radius: 10px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+}
+
+.btn-delete:hover {
+    background: #f8c5d5;
+}

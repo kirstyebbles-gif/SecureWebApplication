@@ -25,3 +25,5 @@ instance/
 
 # IDE settings
 .vscode/
+# Automated database backups
+instance/backups/
